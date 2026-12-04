@@ -105,8 +105,13 @@ export function useVuelidate (validations, state, globalConfig = {}) {
   if (instance) {
     // send all the data to the parent when the function is invoked inside setup.
     sendValidationResultsToParent.forEach((f) => f(validationResults, { $registerAs, $scope, $stopPropagation }))
-    // before this component is destroyed, remove all the data from the parent.
-    onBeforeUnmount(() => removeValidationResultsFromParent.forEach((f) => f($registerAs)))
+    // before this component is destroyed, remove all the data from the parent
+    // and invalidate every cached validation run, so late async responses
+    // cannot write into detached results.
+    onBeforeUnmount(() => {
+      removeValidationResultsFromParent.forEach((f) => f($registerAs))
+      resultsCache.dispose()
+    })
   }
 
   return computed(() => {
@@ -119,3 +124,4 @@ export function useVuelidate (validations, state, globalConfig = {}) {
 
 export { CollectFlag }
 export default useVuelidate
+export { default as ResultsStorage } from './storage'

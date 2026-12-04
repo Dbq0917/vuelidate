@@ -68,9 +68,17 @@ function createAsyncResult (
 
   $pending.value = false
 
-  const $unwatch = watch(
+  // Each watcher trigger starts a new validation run. `latestRunId` lets late
+  // responses from superseded runs be discarded, while `disposed` is flipped
+  // when the result is torn down (rule rebuild or component unmount), so in
+  // flight promises can never write back into stale state.
+  let disposed = false
+  let latestRunId = 0
+
+  const stopWatchers = watch(
     [model, $dirty].concat(watchTargets, $lastCommittedOn),
     () => {
+      if (disposed) return
       if (
         // if $lazy and not dirty, return
         ($lazy && !$dirty.value) ||
@@ -79,6 +87,7 @@ function createAsyncResult (
       ) {
         return
       }
+      const runId = ++latestRunId
       let ruleResult
       // make sure we dont break if a validator throws
       try {
@@ -97,17 +106,25 @@ function createAsyncResult (
         .then(data => {
           $pendingCounter.value--
           $pending.value = !!$pendingCounter.value
+          if (disposed || runId !== latestRunId) return
           $response.value = data
           $invalid.value = normalizeValidatorResponse(data)
         })
         .catch((error) => {
           $pendingCounter.value--
           $pending.value = !!$pendingCounter.value
+          if (disposed || runId !== latestRunId) return
           $response.value = error
           $invalid.value = true
         })
     }, { immediate: true, deep: typeof model === 'object' }
   )
+
+  const $unwatch = () => {
+    disposed = true
+    latestRunId += 1
+    stopWatchers()
+  }
 
   return { $invalid, $unwatch }
 }
